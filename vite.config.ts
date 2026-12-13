@@ -107,9 +107,19 @@ function copyUsedPublicAssets(): Plugin {
   };
 }
 
+
 export default defineConfig({
+  base: '/robot-arena/',
   build: {
-    copyPublicDir: false,
+    copyPublicDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          three: ['three'],
+          // add more vendor splits as the game grows
+          // audio: ['howler'],  // if you add Howler later
+        },
+      },
+    },
   },
-  plugins: [copyUsedPublicAssets()],
 });
