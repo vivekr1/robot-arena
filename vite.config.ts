@@ -41,8 +41,8 @@ function collectUsedPublicFiles(rootDir: string, publicDir: string): Set<string>
   for (const file of srcFiles) {
     const text = fs.readFileSync(file, 'utf8');
 
-    // Direct /assets/... file paths
-    for (const m of text.matchAll(/["'`](\/assets\/[^"'`\s$]+)["'`]/g)) {
+    // Direct /assets/... or ${import.meta.env.BASE_URL}assets/... file paths
+    for (const m of text.matchAll(/(?:["'`]|BASE_URL\})(assets\/[^"'`\s$]+)["'`]/g)) {
       addIfExists(m[1]);
     }
 

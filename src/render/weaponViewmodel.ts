@@ -56,13 +56,13 @@ export class WeaponViewmodel {
   private async loadModel(modelName: string): Promise<void> {
     try {
       const mtlLoader = new MTLLoader();
-      mtlLoader.setPath('/assets/guns/OBJ/');
+      mtlLoader.setPath(`${import.meta.env.BASE_URL}assets/guns/OBJ/`);
       const materials = await mtlLoader.loadAsync(`${modelName}.mtl`);
       materials.preload();
 
       const objLoader = new OBJLoader();
       objLoader.setMaterials(materials);
-      objLoader.setPath('/assets/guns/OBJ/');
+      objLoader.setPath(`${import.meta.env.BASE_URL}assets/guns/OBJ/`);
       const obj = await objLoader.loadAsync(`${modelName}.obj`);
 
       // Normalize OBJ pivot and unit scale so all gun models sit cleanly at offsetPosition

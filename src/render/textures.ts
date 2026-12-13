@@ -16,7 +16,7 @@ export function loadTexture(
   const existing = textureCache.get(key);
   if (existing) return existing;
 
-  const texture = loader.load(`/assets/textures/PNG/${path}`);
+  const texture = loader.load(`${import.meta.env.BASE_URL}assets/textures/PNG/${path}`);
   texture.wrapS = THREE.RepeatWrapping;
   texture.wrapT = THREE.RepeatWrapping;
   texture.repeat.set(repeatX, repeatY);

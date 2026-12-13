@@ -49,13 +49,13 @@ export class EnemyViewManager {
   private async loadRobotTemplate(): Promise<void> {
     try {
       const mtlLoader = new MTLLoader();
-      mtlLoader.setPath('/assets/robot/OBJ/');
+      mtlLoader.setPath(`${import.meta.env.BASE_URL}assets/robot/OBJ/`);
       const mtlCreator = await mtlLoader.loadAsync('Robot.mtl');
       mtlCreator.preload();
 
       const objLoader = new OBJLoader();
       objLoader.setMaterials(mtlCreator);
-      objLoader.setPath('/assets/robot/OBJ/');
+      objLoader.setPath(`${import.meta.env.BASE_URL}assets/robot/OBJ/`);
       const obj = await objLoader.loadAsync('Robot.obj');
 
       // Build shared tinted materials per tier in registry
