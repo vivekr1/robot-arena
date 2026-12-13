@@ -50,7 +50,7 @@ jobs:
           if [ ! -d dist ]; then echo "dist folder missing after build" >&2; exit 1; fi
           if [ ! -f dist/index.html ]; then echo "dist/index.html missing" >&2; exit 1; fi
       - name: Upload dist artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v6
         with:
           name: robotarena-dist
           path: dist/
