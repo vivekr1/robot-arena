@@ -1,0 +1,81 @@
+name: Deploy Robot-Arena
+
+on:
+  # Runs on pushes targeting the default branch
+  push:
+    branches: ['main']
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Deployment target'
+        required: true
+        default: 'github-pages'
+        type: choice
+        options:
+          - github-pages
+
+# Sets the GITHUB_TOKEN permissions to allow deployment to GitHub Pages
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow one concurrent deployment
+concurrency:
+  group: 'pages'
+  cancel-in-progress: true
+
+jobs:
+  # Build the static site once, reuse across deploy targets
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      target: ${{ github.event.inputs.target || 'github-pages' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Verify dist output
+        run: |
+          if [ ! -d dist ]; then echo "dist folder missing after build" >&2; exit 1; fi
+          if [ ! -f dist/index.html ]; then echo "dist/index.html missing" >&2; exit 1; fi
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: robotarena-dist
+          path: dist/
+          retention-days: 1
+
+  # Deploy to GitHub Pages
+  deploy-pages:
+    needs: build
+    if: needs.build.outputs.target == 'github-pages'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: robotarena-dist
+          path: dist/
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
