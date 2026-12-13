@@ -1,0 +1,30 @@
+# Default Vite/React ignores
+node_modules/
+.env*
+.env.local
+.env.*.local
+yarn.lock
+package-lock.json
+dist/
+coverage/
+*.tgz
+*.map
+
+# Ignore FBX and Blend directories (not allowed in ASSETS.md)
+public/assets/robot/FBX/
+public/assets/robot/Blend/
+public/assets/guns/FBX/
+public/assets/guns/Blends/
+
+# Ignore any files starting with Preview, Sample, or License
+Preview*
+Sample*
+License*
+
+# Optional: ignore git generated files
+/.git/
+
+# Keep README and other root files
+!.gitignore
+!package.json
+!index.html
