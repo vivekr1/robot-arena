@@ -35,9 +35,9 @@ jobs:
       target: ${{ github.event.inputs.target || 'github-pages' }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: 'npm'
@@ -50,7 +50,7 @@ jobs:
           if [ ! -d dist ]; then echo "dist folder missing after build" >&2; exit 1; fi
           if [ ! -f dist/index.html ]; then echo "dist/index.html missing" >&2; exit 1; fi
       - name: Upload dist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: robotarena-dist
           path: dist/
@@ -66,16 +66,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download dist artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v5
         with:
           name: robotarena-dist
           path: dist/
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist/
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
