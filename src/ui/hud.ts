@@ -1,5 +1,3 @@
-import { CONFIG } from '../game/config';
-
 export type GameScreenMode = 'title' | 'playing' | 'paused' | 'gameover';
 
 export interface HudSnapshot {
@@ -7,6 +5,7 @@ export interface HudSnapshot {
   health: number;
   maxHealth: number;
   damageFlash: number;
+  weaponName: string;
   ammo: number;
   magSize: number;
   isReloading: boolean;
@@ -27,6 +26,7 @@ export class GameHud {
   private readonly scoreEl: HTMLDivElement;
   private readonly healthValueEl: HTMLDivElement;
   private readonly healthFillEl: HTMLDivElement;
+  private readonly weaponNameEl: HTMLDivElement;
   private readonly ammoEl: HTMLDivElement;
   private readonly reloadEl: HTMLDivElement;
   private readonly crosshairEl: HTMLDivElement;
@@ -69,7 +69,7 @@ export class GameHud {
         <div class="hud-bar-track"><div class="hud-bar-fill"></div></div>
       </div>
       <div class="hud-bottom-right">
-        <div class="hud-label">9MM SIDEARM</div>
+        <div class="hud-label hud-weapon-name">9MM SIDEARM</div>
         <div class="hud-ammo">12 <span class="hud-ammo-max">/ 12</span></div>
         <div class="hud-reload-status"></div>
       </div>
@@ -111,6 +111,7 @@ export class GameHud {
     this.scoreEl = this.root.querySelector('.hud-score')!;
     this.healthValueEl = this.root.querySelector('.hud-health-value')!;
     this.healthFillEl = this.root.querySelector('.hud-bar-fill')!;
+    this.weaponNameEl = this.root.querySelector('.hud-weapon-name')!;
     this.ammoEl = this.root.querySelector('.hud-ammo')!;
     this.reloadEl = this.root.querySelector('.hud-reload-status')!;
     this.crosshairEl = this.root.querySelector('.crosshair')!;
@@ -228,12 +229,13 @@ export class GameHud {
       this.healthFillEl.style.backgroundColor = '#67c9be';
     }
 
+    this.weaponNameEl.textContent = snapshot.weaponName;
     this.ammoEl.innerHTML = `${snapshot.ammo} <span class="hud-ammo-max">/ ${snapshot.magSize}</span>`;
     if (snapshot.isReloading) {
       this.reloadEl.textContent = `RELOADING ${Math.round(snapshot.reloadProgress * 100)}%`;
     } else if (snapshot.ammo === 0) {
       this.reloadEl.textContent = 'EMPTY — PRESS R';
-    } else if (snapshot.ammo <= Math.ceil(CONFIG.weapon.magSize * 0.25)) {
+    } else if (snapshot.ammo <= Math.ceil(snapshot.magSize * 0.25)) {
       this.reloadEl.textContent = 'LOW AMMO';
     } else {
       this.reloadEl.textContent = '';

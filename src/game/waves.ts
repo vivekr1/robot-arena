@@ -56,7 +56,7 @@ export class WaveManager {
   private getWaveDefinition(wave: number): WaveConfig {
     const defs = CONFIG.waves.definitions;
     if (wave <= defs.length) {
-      return defs[wave - 1];
+      return defs[wave - 1] as WaveConfig;
     }
     const extra = wave - defs.length;
     return {
@@ -67,7 +67,7 @@ export class WaveManager {
         { tier: 'tier2', count: 3 + extra },
         { tier: 'tier3', count: 2 + Math.floor(extra / 2) },
       ],
-    };
+    } as WaveConfig;
   }
 
   private startWave(
@@ -106,12 +106,12 @@ export class WaveManager {
       const dist = Math.hypot(pt[0] - playerPos.x, pt[2] - playerPos.z);
       if (dist >= 7.5) {
         this.spawnCursor = (idx + 1) % pts.length;
-        return pt;
+        return [pt[0], pt[1], pt[2]] as readonly [number, number, number];
       }
     }
     const fallback = pts[this.spawnCursor % pts.length];
     this.spawnCursor = (this.spawnCursor + 1) % pts.length;
-    return fallback;
+    return [fallback[0], fallback[1], fallback[2]] as readonly [number, number, number];
   }
 
   private spawnOne(tier: EnemyTierKey, playerPos: { x: number; y: number; z: number }): void {

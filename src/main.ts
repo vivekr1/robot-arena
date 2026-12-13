@@ -73,22 +73,38 @@ function computeWorldNormal(hit: THREE.Intersection): THREE.Vector3 {
   return n.applyMatrix3(tmpNormalMat).normalize();
 }
 
+function applyWeaponTier(tierIndex: number): void {
+  weapon.setTier(tierIndex);
+  void viewmodel.setTier(tierIndex);
+}
+
 const waves = new WaveManager({
   onWaveStart: (wave) => {
     if (mode === 'playing') {
       hud.showWaveBanner(wave);
+      // Trigger gun upgrade every 5 waves (at waves 6, 11, 16, 21, etc.)
+      if (wave > 1 && wave % CONFIG.upgrade.upgradeInterval === 1) {
+        applyWeaponTier(weapon.tierIndex + 1);
+      }
     }
   },
 });
 
 const weapon = new Weapon(CONFIG.weapon, {
   onFire: () => {
-    audio.playShot();
-    viewmodel.kick(CONFIG.weapon.recoil);
-    addTrauma(0.14);
+    audio.playShot(weapon.tierIndex);
+    viewmodel.kick(weapon.recoil);
+    addTrauma(weapon.trauma);
 
     const muzzlePos = viewmodel.getMuzzleWorldPosition() ?? camera.position.clone();
     vfxPool.triggerMuzzle(muzzlePos);
+
+    const tierCfg = weapon.tierConfig;
+    const tracerStyle = {
+      color: tierCfg.tracerColor,
+      width: tierCfg.tracerWidth,
+      duration: tierCfg.tracerDuration,
+    };
 
     camera.updateMatrixWorld(true);
     raycaster.setFromCamera(centerNdc, camera);
@@ -106,30 +122,30 @@ const weapon = new Weapon(CONFIG.weapon, {
 
     if (hitEnemyFirst && nearestEnemy) {
       const normal = computeWorldNormal(nearestEnemy);
-      vfxPool.triggerTracer(muzzlePos, nearestEnemy.point);
+      vfxPool.triggerTracer(muzzlePos, nearestEnemy.point, tracerStyle);
       vfxPool.triggerImpact(nearestEnemy.point, normal, true);
 
       const enemyId = getEnemyIdFromHit(nearestEnemy.object);
       if (enemyId !== undefined) {
-        const res = waves.registerHit(enemyId, CONFIG.weapon.damage);
+        const res = waves.registerHit(enemyId, weapon.damage);
         if (res.hit) {
           hud.triggerHitMarker();
         }
       }
     } else if (nearestWorld) {
       const normal = computeWorldNormal(nearestWorld);
-      vfxPool.triggerTracer(muzzlePos, nearestWorld.point);
+      vfxPool.triggerTracer(muzzlePos, nearestWorld.point, tracerStyle);
       vfxPool.triggerImpact(nearestWorld.point, normal, false);
       vfxPool.triggerDecal(nearestWorld.point, normal);
     } else {
       camera.getWorldDirection(tmpForward);
       tmpMissEnd.copy(camera.position).addScaledVector(tmpForward, CONFIG.weapon.range);
-      vfxPool.triggerTracer(muzzlePos, tmpMissEnd);
+      vfxPool.triggerTracer(muzzlePos, tmpMissEnd, tracerStyle);
     }
   },
   onReload: () => {
     audio.playReload();
-    viewmodel.startReload(CONFIG.weapon.reloadTime);
+    viewmodel.startReload(weapon.reloadTime);
   },
 });
 
@@ -139,8 +155,9 @@ function buildSnapshot(): HudSnapshot {
     health: player.health,
     maxHealth: CONFIG.player.maxHealth,
     damageFlash: player.damageFlash,
+    weaponName: weapon.tierConfig.name,
     ammo: weapon.ammoCount,
-    magSize: CONFIG.weapon.magSize,
+    magSize: weapon.magSize,
     isReloading: weapon.isReloading,
     reloadProgress: weapon.reloadProgress,
     wave: waves.waveNumber,
@@ -337,6 +354,7 @@ declare global {
         setPlayerPos: (x: number, y: number, z: number) => void;
         fireShot: () => boolean;
         reload: () => boolean;
+        setWeaponTier: (tierIndex: number) => void;
         damagePlayer: (amount: number) => void;
         restart: () => void;
       };
@@ -361,7 +379,16 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
         onGround: player.onGround,
       },
       weapon: {
+        tier: weapon.tierIndex,
+        name: weapon.tierConfig.name,
+        modelName: weapon.tierConfig.modelName,
         ammo: weapon.ammoCount,
+        magSize: weapon.magSize,
+        damage: weapon.damage,
+        reloadTime: weapon.reloadTime,
+        recoil: weapon.recoil,
+        fireRate: weapon.fireRate,
+        tracerColor: weapon.tierConfig.tracerColor,
         state: weapon.stateReadonly,
         isReloading: weapon.isReloading,
       },
@@ -409,6 +436,7 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
           },
           fireShot: () => weapon.fire(),
           reload: () => weapon.reload(),
+          setWeaponTier: (tierIndex: number) => applyWeaponTier(tierIndex),
           damagePlayer: (amount: number) => player.takeDamage(amount),
           restart: () => restartGame(),
         },

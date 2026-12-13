@@ -35,7 +35,7 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
 
     // Screenshot 1: Title screen over live 3D pool complex & robots
     await page.screenshot({
-      path: 'C:/Users/vivek/.gemini/antigravity/brain/90614680-ae67-4f18-98ad-64d0050f0014/title-screen.png',
+      path: 'test-results/title-screen.png',
     });
 
     // Enter Arena
@@ -114,7 +114,7 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
     });
     await page.waitForTimeout(150);
     await page.screenshot({
-      path: 'C:/Users/vivek/.gemini/antigravity/brain/90614680-ae67-4f18-98ad-64d0050f0014/active-play.png',
+      path: 'test-results/active-play.png',
     });
 
     // Reload test via KeyR
@@ -131,23 +131,49 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
 
     // Aim directly at nearest living enemy and eliminate Wave 1 to verify hit registration & wave progression
     let safety = 0;
-    while (safety < 30) {
+    while (safety < 40) {
       safety++;
       const target = await page.evaluate(() => {
-        const st = (window as any).__THREE_GAME_DIAGNOSTICS__.state;
-        const alive = st.enemies.find((e: any) => e.state !== 'dying' && e.state !== 'dead');
-        if (!alive) return { done: st.wave.number >= 2, hasAlive: false, wave: st.wave.number };
-        const dx = alive.x - st.player.x;
-        const dz = alive.z - st.player.z;
-        const dy = (alive.y + 0.9) - (st.player.y + 1.7);
+        const d = (window as any).__THREE_GAME_DIAGNOSTICS__;
+        const st = d.state;
+        const living = st.enemies.filter((e: any) => e.state !== 'dying' && e.state !== 'dead');
+        if (living.length === 0) {
+          return { done: st.wave.number >= 2, hasAlive: false, needsReload: false };
+        }
+        if (st.weapon.ammo === 0) {
+          return { done: false, hasAlive: true, needsReload: true };
+        }
+        living.sort((a: any, b: any) => {
+          const da = Math.hypot(a.x - st.player.x, a.z - st.player.z);
+          const db = Math.hypot(b.x - st.player.x, b.z - st.player.z);
+          return da - db;
+        });
+        const alive = living[0];
+        const dist = Math.hypot(alive.x - st.player.x, alive.z - st.player.z);
+        if (dist > 6) {
+          const offsetZ = alive.z > 18 ? -4 : 4;
+          d.dev.setPlayerPos(alive.x, alive.y, alive.z + offsetZ);
+        }
+        const updated = d.state;
+        const dx = alive.x - updated.player.x;
+        const dz = alive.z - updated.player.z;
+        const dy = (alive.y + 0.9) - (updated.player.y + 1.6);
         const horiz = Math.hypot(dx, dz);
         const yaw = Math.atan2(-dx, -dz);
         const pitch = Math.atan2(dy, horiz);
-        (window as any).__THREE_GAME_DIAGNOSTICS__.dev.setLook(yaw, pitch);
-        return { done: false, hasAlive: true, wave: st.wave.number };
+        d.dev.setLook(yaw, pitch);
+        return { done: false, hasAlive: true, needsReload: false };
       });
 
       if (target.done) break;
+      if (target.needsReload) {
+        await page.keyboard.press('KeyR');
+        await page.waitForFunction(() => {
+          const st = (window as any).__THREE_GAME_DIAGNOSTICS__.state;
+          return !st.weapon.isReloading && st.weapon.ammo > 0;
+        }, { timeout: 5000 });
+        continue;
+      }
       if (target.hasAlive) {
         await page.mouse.click(640, 360);
       }
@@ -164,6 +190,55 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
     expect(combatState.wave.kills).toBeGreaterThanOrEqual(1);
     expect(combatState.wave.score).toBeGreaterThan(0);
 
+    // Verify gun tier switching updates damage, magSize, reloadTime, recoil, tracerColor, and HUD
+    expect(combatState.weapon.tier).toBe(0);
+    expect(combatState.weapon.name).toBe('9MM SIDEARM');
+    expect(combatState.weapon.magSize).toBe(12);
+    expect(combatState.weapon.damage).toBe(34);
+    expect(combatState.weapon.reloadTime).toBe(1.8);
+    expect(combatState.weapon.recoil).toBe(0.3);
+
+    await page.evaluate(() => {
+      (window as any).__THREE_GAME_DIAGNOSTICS__.dev.setWeaponTier(1);
+    });
+    await page.waitForFunction(() => {
+      const st = (window as any).__THREE_GAME_DIAGNOSTICS__.state;
+      return st.weapon.tier === 1 && st.assets.pistolLoaded === true;
+    }, { timeout: 10_000 });
+
+    const tier1State = await page.evaluate(() => (window as any).__THREE_GAME_DIAGNOSTICS__.state);
+    expect(tier1State.weapon.name).toBe('HEAVY MAGNUM');
+    expect(tier1State.weapon.magSize).toBe(8);
+    expect(tier1State.weapon.ammo).toBe(8);
+    expect(tier1State.weapon.damage).toBe(52);
+    expect(tier1State.weapon.reloadTime).toBe(2.3);
+    expect(tier1State.weapon.recoil).toBe(0.62);
+    expect(tier1State.weapon.tracerColor).not.toBe(combatState.weapon.tracerColor);
+    await expect(page.locator('.hud-weapon-name')).toHaveText('HEAVY MAGNUM');
+
+    await page.mouse.click(640, 360);
+    await page.waitForTimeout(150);
+    const tier1AfterShot = await page.evaluate(() => (window as any).__THREE_GAME_DIAGNOSTICS__.state);
+    expect(tier1AfterShot.weapon.ammo).toBe(7);
+
+    await page.evaluate(() => {
+      (window as any).__THREE_GAME_DIAGNOSTICS__.dev.setWeaponTier(2);
+    });
+    await page.waitForFunction(() => {
+      const st = (window as any).__THREE_GAME_DIAGNOSTICS__.state;
+      return st.weapon.tier === 2 && st.assets.pistolLoaded === true;
+    }, { timeout: 10_000 });
+
+    const tier2State = await page.evaluate(() => (window as any).__THREE_GAME_DIAGNOSTICS__.state);
+    expect(tier2State.weapon.name).toBe('TACTICAL CARBINE');
+    expect(tier2State.weapon.magSize).toBe(20);
+    expect(tier2State.weapon.ammo).toBe(20);
+    expect(tier2State.weapon.damage).toBe(42);
+    expect(tier2State.weapon.reloadTime).toBe(1.35);
+    expect(tier2State.weapon.recoil).toBe(0.22);
+    expect(tier2State.weapon.tracerColor).not.toBe(tier1State.weapon.tracerColor);
+    await expect(page.locator('.hud-weapon-name')).toHaveText('TACTICAL CARBINE');
+
     // Verify Game Over + Restart
     await page.evaluate(() => {
       (window as any).__THREE_GAME_DIAGNOSTICS__.dev.damagePlayer(500);
@@ -175,7 +250,7 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
     expect(overState.player.health).toBe(0);
 
     await page.screenshot({
-      path: 'C:/Users/vivek/.gemini/antigravity/brain/90614680-ae67-4f18-98ad-64d0050f0014/gameover-screen.png',
+      path: 'test-results/gameover-screen.png',
     });
 
     await page.click('.btn-primary');
@@ -187,6 +262,8 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
     expect(restartedState.wave.number).toBe(1);
     expect(restartedState.wave.kills).toBe(0);
     expect(restartedState.wave.score).toBe(0);
+    expect(restartedState.weapon.tier).toBe(0);
+    expect(restartedState.weapon.magSize).toBe(12);
 
     expect(errors).toEqual([]);
 // Allow for audio file requests (intro_music.mp3, game_music.mp3, pause_music.mp3)

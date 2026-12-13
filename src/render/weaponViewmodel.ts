@@ -29,6 +29,7 @@ export class WeaponViewmodel {
   private readonly muzzleOffset: THREE.Vector3;
 
   private readonly tmpVec = new THREE.Vector3();
+  private currentUpgradeLevel = 0;
 
   constructor(camera: THREE.Camera, scene: THREE.Scene) {
     if (camera.parent !== scene) {
@@ -49,38 +50,81 @@ export class WeaponViewmodel {
   }
 
   private async loadWeapon(): Promise<void> {
+    await this.loadModel('Pistol');
+  }
+
+  private async loadModel(modelName: string): Promise<void> {
     try {
       const mtlLoader = new MTLLoader();
       mtlLoader.setPath('/assets/guns/OBJ/');
-      const materials = await mtlLoader.loadAsync('Pistol.mtl');
+      const materials = await mtlLoader.loadAsync(`${modelName}.mtl`);
       materials.preload();
 
       const objLoader = new OBJLoader();
       objLoader.setMaterials(materials);
       objLoader.setPath('/assets/guns/OBJ/');
-      const obj = await objLoader.loadAsync('Pistol.obj');
+      const obj = await objLoader.loadAsync(`${modelName}.obj`);
+
+      // Normalize OBJ pivot and unit scale so all gun models sit cleanly at offsetPosition
+      const box = new THREE.Box3().setFromObject(obj);
+      const center = box.getCenter(new THREE.Vector3());
+      const size = box.getSize(new THREE.Vector3());
+      const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+      const normScale = 1 / maxDim;
+
+      obj.position.copy(center).multiplyScalar(-normScale);
+      obj.scale.setScalar(normScale);
 
       obj.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
-          const mesh = child as THREE.Mesh;
-          mesh.frustumCulled = false;
+          (child as THREE.Mesh).frustumCulled = false;
         }
       });
 
-      this.pistol = obj;
-      this.pistol.scale.setScalar(this.baseScale);
-      this.pistol.add(this.muzzleAnchor);
+      const wrapper = new THREE.Group();
+      wrapper.add(obj);
+      wrapper.scale.setScalar(this.baseScale);
+      wrapper.add(this.muzzleAnchor);
       this.muzzleAnchor.position.copy(this.muzzleOffset);
+
+      this.pistol = wrapper;
       this.root.add(this.pistol);
       this.loaded = true;
     } catch (err) {
       this.loadError = err instanceof Error ? err.message : String(err);
-      console.error('[WeaponViewmodel] failed to load Pistol:', this.loadError);
+      console.error(`[WeaponViewmodel] failed to load ${modelName}:`, this.loadError);
     }
   }
 
+  private async upgrade(): Promise<void> {
+    await this.setTier((this.currentUpgradeLevel + 1) % CONFIG.weapon.tiers.length);
+  }
+
+  async setTier(tierIndex: number): Promise<void> {
+    const count = CONFIG.weapon.tiers.length;
+    const nextLevel = ((tierIndex % count) + count) % count;
+    if (nextLevel === this.currentUpgradeLevel && this.pistol) {
+      return;
+    }
+
+    if (this.pistol) {
+      this.pistol.remove(this.muzzleAnchor);
+      this.root.remove(this.pistol);
+      this.pistol = null;
+    }
+    this.loaded = false;
+    this.loadError = null;
+    this.currentUpgradeLevel = nextLevel;
+
+    await this.loadModel(CONFIG.weapon.tiers[this.currentUpgradeLevel].modelName);
+  }
+
+  triggerUpgrade(): void {
+    void this.upgrade();
+  }
+
   kick(amount: number): void {
-    this.recoil = Math.min(1, this.recoil + amount);
+    this.recoil = Math.min(1.5, this.recoil + amount);
   }
 
   startReload(duration: number): void {
@@ -93,7 +137,9 @@ export class WeaponViewmodel {
     this.recoil = 0;
     this.reloading = false;
     this.reloadElapsed = 0;
-    if (this.pistol) {
+    if (this.currentUpgradeLevel !== 0) {
+      void this.setTier(0);
+    } else if (this.pistol) {
       this.pistol.position.set(0, 0, 0);
       this.pistol.rotation.set(0, 0, 0);
     }

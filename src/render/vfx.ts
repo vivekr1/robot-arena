@@ -16,10 +16,17 @@ interface SparkItem {
   baseScale: number;
 }
 
+export interface TracerStyle {
+  color: number;
+  width: number;
+  duration: number;
+}
+
 interface TracerItem {
   mesh: THREE.Mesh;
   life: number;
   maxLife: number;
+  width: number;
 }
 
 interface DecalItem {
@@ -119,7 +126,7 @@ export class VfxPool {
       const mesh = new THREE.Mesh(tracerGeo, tracerMat);
       mesh.visible = false;
       mesh.frustumCulled = false;
-      this.tracerPool.push({ mesh, life: 0, maxLife: CONFIG.vfx.tracerDuration });
+      this.tracerPool.push({ mesh, life: 0, maxLife: CONFIG.vfx.tracerDuration, width: 1 });
     }
 
     const decalGeo = registry.getGeometry('vfx-decal-geo', () => new THREE.PlaneGeometry(1, 1));
@@ -252,18 +259,32 @@ export class VfxPool {
     }
   }
 
-  triggerTracer(start: THREE.Vector3, end: THREE.Vector3): void {
+  triggerTracer(start: THREE.Vector3, end: THREE.Vector3, style?: TracerStyle): void {
+    const color = style?.color ?? 0xffe4a8;
+    const width = style?.width ?? 1;
+    const duration = style?.duration ?? CONFIG.vfx.tracerDuration;
+    const mat = registry.getMaterial(`vfx-tracer-mat-${color.toString(16)}`, () => new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }));
+
     for (const item of this.tracerPool) {
       if (item.life <= 0) {
         this.tmpDir.subVectors(end, start);
         const len = this.tmpDir.length();
         if (len < 0.05) return;
 
+        item.mesh.material = mat;
         this.tmpMid.addVectors(start, end).multiplyScalar(0.5);
         item.mesh.position.copy(this.tmpMid);
         item.mesh.lookAt(end);
-        item.mesh.scale.set(1, 1, len);
-        item.life = item.maxLife;
+        item.width = width;
+        item.mesh.scale.set(width, width, len);
+        item.maxLife = duration;
+        item.life = duration;
         item.mesh.visible = true;
         return;
       }
@@ -333,8 +354,8 @@ export class VfxPool {
       if (item.life <= 0) continue;
       item.life = Math.max(0, item.life - delta);
       const t = item.life / item.maxLife;
-      item.mesh.scale.x = t;
-      item.mesh.scale.y = t;
+      item.mesh.scale.x = item.width * t;
+      item.mesh.scale.y = item.width * t;
       if (item.life <= 0) item.mesh.visible = false;
     }
 
