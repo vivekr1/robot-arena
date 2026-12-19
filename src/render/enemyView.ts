@@ -9,6 +9,7 @@ interface EnemyVisual {
   enemy: Enemy;
   group: THREE.Group;
   modelRoot: THREE.Object3D;
+  eyeGroup: THREE.Group;
   meshRefs: Array<{ mesh: THREE.Mesh; baseMat: THREE.Material | THREE.Material[] }>;
   baseScale: number;
 }
@@ -23,8 +24,15 @@ export class EnemyViewManager {
   private readonly raycastGroups: THREE.Object3D[] = [];
 
   private templateModel: THREE.Object3D | null = null;
+  private eyeAnchorOffset = new THREE.Vector3(0, 1.5, 0.35);
+  private eyeHalfSpacing = 0.12;
+  private eyeRadius = 0.055;
   private readonly tierMaterials = new Map<EnemyTierKey, Map<string, THREE.MeshStandardMaterial>>();
   private readonly hitFlashMat: THREE.MeshStandardMaterial;
+  private readonly eyeMat: THREE.MeshBasicMaterial;
+  private readonly eyeHaloMat: THREE.MeshBasicMaterial;
+  private readonly eyeGeo: THREE.SphereGeometry;
+  private readonly eyeHaloGeo: THREE.PlaneGeometry;
 
   private loaded = false;
   private loadError: string | null = null;
@@ -38,8 +46,53 @@ export class EnemyViewManager {
       emissiveIntensity: 0.9,
       roughness: 0.3,
     }));
+    this.eyeMat = registry.getMaterial('enemy-eye-core', () => new THREE.MeshBasicMaterial({
+      color: 0xff1e1e,
+      toneMapped: false,
+    }));
+    this.eyeHaloMat = registry.getMaterial('enemy-eye-halo', () => new THREE.MeshBasicMaterial({
+      map: this.createEyeGlowTexture(),
+      color: 0xff2222,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }));
+    this.eyeGeo = registry.getGeometry('enemy-eye-geo', () => new THREE.SphereGeometry(1, 10, 10));
+    this.eyeHaloGeo = registry.getGeometry('enemy-eye-halo-geo', () => new THREE.PlaneGeometry(1, 1));
 
     this.loadPromise = this.loadRobotTemplate();
+  }
+
+  private createEyeGlowTexture(): THREE.CanvasTexture {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const cx = size / 2;
+    const grad = ctx.createRadialGradient(cx, cx, 0, cx, cx, cx);
+    grad.addColorStop(0, 'rgba(255, 80, 60, 1)');
+    grad.addColorStop(0.35, 'rgba(255, 20, 20, 0.75)');
+    grad.addColorStop(1, 'rgba(255, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  setAmbientLightLevel(level: number): void {
+    const k = Math.max(0, Math.min(1, level));
+    for (const matMap of this.tierMaterials.values()) {
+      const mainMat = matMap.get('Main');
+      if (mainMat) {
+        mainMat.emissiveIntensity = k;
+      }
+    }
+    this.eyeHaloMat.opacity = 0.72 + (1 - k) * 0.28;
   }
 
   get isLoaded(): boolean { return this.loaded; }
@@ -91,12 +144,66 @@ export class EnemyViewManager {
         this.tierMaterials.set(tier, matMap);
       }
 
+      const box = new THREE.Box3().setFromObject(obj);
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+
+      // Sample vertices in the upper head band so outstretched arms don't skew eye Z depth
+      const headMinY = box.min.y + size.y * 0.76;
+      const headMaxY = box.max.y - size.y * 0.04;
+      let headMinX = Infinity;
+      let headMaxX = -Infinity;
+      let headMaxZ = -Infinity;
+      let headSumY = 0;
+      let headCount = 0;
+      const tmpV = new THREE.Vector3();
+
+      obj.updateMatrixWorld(true);
+      obj.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          const mesh = child as THREE.Mesh;
+          const posAttr = mesh.geometry.attributes.position;
+          if (!posAttr) return;
+          for (let i = 0; i < posAttr.count; i++) {
+            tmpV.fromBufferAttribute(posAttr, i).applyMatrix4(mesh.matrixWorld);
+            if (tmpV.y >= headMinY && tmpV.y <= headMaxY) {
+              if (tmpV.x < headMinX) headMinX = tmpV.x;
+              if (tmpV.x > headMaxX) headMaxX = tmpV.x;
+              if (tmpV.z > headMaxZ) headMaxZ = tmpV.z;
+              headSumY += tmpV.y;
+              headCount++;
+            }
+          }
+        }
+      });
+
+      this.eyeRadius = Math.max(0.055, size.y * 0.032);
+      if (headCount > 0 && Number.isFinite(headMaxZ)) {
+        const headCenterX = (headMinX + headMaxX) * 0.5;
+        const headWidth = Math.max(0.2, headMaxX - headMinX);
+        const headCenterY = headSumY / headCount;
+        this.eyeAnchorOffset.set(
+          headCenterX,
+          headCenterY,
+          headMaxZ + this.eyeRadius * 0.75
+        );
+        this.eyeHalfSpacing = Math.max(0.09, headWidth * 0.24);
+      } else {
+        this.eyeAnchorOffset.set(
+          center.x,
+          box.max.y - size.y * 0.14,
+          box.max.z * 0.55 + this.eyeRadius
+        );
+        this.eyeHalfSpacing = Math.max(0.09, size.x * 0.1);
+      }
+
       this.templateModel = obj;
       this.loaded = true;
 
       // Upgrade any visuals created before template finished loading
       for (const vis of this.visuals.values()) {
         this.attachTemplateToVisual(vis);
+        this.positionEyeGroup(vis.eyeGroup);
       }
     } catch (err) {
       this.loadError = err instanceof Error ? err.message : String(err);
@@ -132,6 +239,45 @@ export class EnemyViewManager {
     });
 
     vis.modelRoot.add(clone);
+    vis.modelRoot.add(vis.eyeGroup);
+  }
+
+  private buildEyeGroup(): THREE.Group {
+    const eyeGroup = new THREE.Group();
+    eyeGroup.renderOrder = 2;
+    for (const side of [-1, 1]) {
+      const eyeMesh = new THREE.Mesh(this.eyeGeo, this.eyeMat);
+      eyeMesh.renderOrder = 3;
+      eyeMesh.position.set(side * this.eyeHalfSpacing, 0, 0);
+      eyeMesh.scale.setScalar(this.eyeRadius);
+
+      const halo = new THREE.Mesh(this.eyeHaloGeo, this.eyeHaloMat);
+      halo.renderOrder = 2;
+      halo.position.set(side * this.eyeHalfSpacing, 0, this.eyeRadius * 0.9);
+      halo.scale.setScalar(this.eyeRadius * 8.0);
+
+      eyeGroup.add(eyeMesh, halo);
+    }
+    this.positionEyeGroup(eyeGroup);
+    return eyeGroup;
+  }
+
+  private positionEyeGroup(eyeGroup: THREE.Group): void {
+    eyeGroup.position.copy(this.eyeAnchorOffset);
+    const children = eyeGroup.children;
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      const eyeMesh = children[i * 2];
+      const halo = children[i * 2 + 1];
+      if (eyeMesh) {
+        eyeMesh.position.set(side * this.eyeHalfSpacing, 0, 0);
+        eyeMesh.scale.setScalar(this.eyeRadius);
+      }
+      if (halo) {
+        halo.position.set(side * this.eyeHalfSpacing, 0, this.eyeRadius * 0.9);
+        halo.scale.setScalar(this.eyeRadius * 8.0);
+      }
+    }
   }
 
   private createVisual(enemy: Enemy): EnemyVisual {
@@ -145,10 +291,14 @@ export class EnemyViewManager {
     modelRoot.scale.setScalar(baseScale);
     group.add(modelRoot);
 
+    const eyeGroup = this.buildEyeGroup();
+    modelRoot.add(eyeGroup);
+
     const vis: EnemyVisual = {
       enemy,
       group,
       modelRoot,
+      eyeGroup,
       meshRefs: [],
       baseScale,
     };
@@ -199,6 +349,7 @@ export class EnemyViewManager {
       for (const ref of vis.meshRefs) {
         ref.mesh.material = flashing ? this.hitFlashMat : ref.baseMat;
       }
+      vis.eyeGroup.visible = enemy.isAlive;
 
       if (enemy.state === 'dying') {
         const t = enemy.deathProgress;

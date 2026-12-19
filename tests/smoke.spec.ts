@@ -239,6 +239,20 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
     expect(tier2State.weapon.tracerColor).not.toBe(tier1State.weapon.tracerColor);
     await expect(page.locator('.hud-weapon-name')).toHaveText('TACTICAL CARBINE');
 
+    // Verify blackout cycle (30-60s random interval, fade to 0, hold ~4s, and reset on restart)
+    expect(tier2State.blackout.phase).toBe('lit');
+    expect(tier2State.blackout.lightLevel).toBe(1);
+    expect(tier2State.blackout.nextInSeconds).toBeGreaterThan(15);
+    expect(tier2State.blackout.nextInSeconds).toBeLessThanOrEqual(60);
+
+    await page.evaluate(() => {
+      (window as any).__THREE_GAME_DIAGNOSTICS__.dev.triggerBlackout();
+    });
+    await page.waitForFunction(() => {
+      const st = (window as any).__THREE_GAME_DIAGNOSTICS__.state;
+      return st.blackout.phase === 'dark' && st.blackout.lightLevel === 0;
+    }, { timeout: 10_000 });
+
     // Verify Game Over + Restart
     await page.evaluate(() => {
       (window as any).__THREE_GAME_DIAGNOSTICS__.dev.damagePlayer(500);
@@ -264,6 +278,8 @@ test.describe('Robot Arena smoke & gameplay verification', () => {
     expect(restartedState.wave.score).toBe(0);
     expect(restartedState.weapon.tier).toBe(0);
     expect(restartedState.weapon.magSize).toBe(12);
+    expect(restartedState.blackout.phase).toBe('lit');
+    expect(restartedState.blackout.lightLevel).toBe(1);
 
     expect(errors).toEqual([]);
 // Allow for audio file requests (intro_music.mp3, game_music.mp3, pause_music.mp3)

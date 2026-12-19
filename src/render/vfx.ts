@@ -50,7 +50,9 @@ export class VfxPool {
   private readonly decalPool: DecalItem[] = [];
   private decalCursor = 0;
 
-  private readonly muzzleLight = new THREE.PointLight(0xffb86b, 0, 8, 2);
+  private readonly muzzleLight = new THREE.PointLight(0xffc980, 0, 22, 1.35);
+  private readonly muzzleLightMaxLife = 0.22;
+  private readonly muzzleLightPeakIntensity = 36.0;
   private muzzleLightLife = 0;
 
   private readonly tmpDir = new THREE.Vector3();
@@ -245,8 +247,8 @@ export class VfxPool {
 
   triggerMuzzle(pos: THREE.Vector3): void {
     this.muzzleLight.position.copy(pos);
-    this.muzzleLight.intensity = 4.0;
-    this.muzzleLightLife = CONFIG.vfx.muzzleFlashDuration;
+    this.muzzleLight.intensity = this.muzzleLightPeakIntensity;
+    this.muzzleLightLife = this.muzzleLightMaxLife;
 
     for (const item of this.muzzlePool) {
       if (item.life <= 0) {
@@ -337,8 +339,8 @@ export class VfxPool {
   update(delta: number, camera: THREE.Camera): void {
     if (this.muzzleLightLife > 0) {
       this.muzzleLightLife = Math.max(0, this.muzzleLightLife - delta);
-      const k = this.muzzleLightLife / CONFIG.vfx.muzzleFlashDuration;
-      this.muzzleLight.intensity = 4.0 * k;
+      const k = this.muzzleLightLife / this.muzzleLightMaxLife;
+      this.muzzleLight.intensity = this.muzzleLightPeakIntensity * k * k;
     }
 
     for (const item of this.muzzlePool) {

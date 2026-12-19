@@ -10,6 +10,10 @@ import {
 import { registry } from './registry';
 import { loadTexture } from './textures';
 
+export interface EnvironmentLighting {
+  setLightLevel: (level: number) => void;
+}
+
 /**
  * Builds the 50x50 abandoned indoor pool complex using shared geometries/materials
  * from Registry and verified PNG textures from public/assets/textures/PNG/.
@@ -18,7 +22,7 @@ export function buildEnvironment(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
   collidables: THREE.Object3D[]
-): void {
+): EnvironmentLighting {
   clearColliders();
   collidables.length = 0;
 
@@ -41,6 +45,7 @@ export function buildEnvironment(
   poolLight.position.set(0, 4.3, 0);
   scene.add(poolLight);
 
+  const wingLights: THREE.PointLight[] = [];
   const wingLightCoords: ReadonlyArray<readonly [number, number]> = [
     [0, -12],
     [0, 12],
@@ -51,6 +56,7 @@ export function buildEnvironment(
     const wingLight = new THREE.PointLight(0xa7c7c2, 5.0, 24, 1.55);
     wingLight.position.set(lx, 4.3, lz);
     scene.add(wingLight);
+    wingLights.push(wingLight);
   }
 
   // Materials (all cached in registry)
@@ -450,4 +456,28 @@ export function buildEnvironment(
     collidables.push(crate);
     registerBoxCollider(cx - halfCrate, 0, cz - halfCrate, cx + halfCrate, crateHeight, cz + halfCrate, true);
   }
+
+  const baseBg = new THREE.Color(CONFIG.render.backgroundColor);
+  const baseFog = new THREE.Color(CONFIG.render.fogColor);
+  const darkColor = new THREE.Color(0x000000);
+
+  return {
+    setLightLevel: (level: number) => {
+      const k = Math.max(0, Math.min(1, level));
+      scene.environmentIntensity = 0.28 * k;
+      hemi.intensity = 0.58 * k;
+      dir.intensity = 0.48 * k;
+      poolLight.intensity = 7.5 * k;
+      for (const wl of wingLights) {
+        wl.intensity = 5.0 * k;
+      }
+      ceilingLightOnMat.emissiveIntensity = 0.65 * k;
+      if (scene.background instanceof THREE.Color) {
+        scene.background.copy(darkColor).lerp(baseBg, k);
+      }
+      if (scene.fog instanceof THREE.Fog) {
+        scene.fog.color.copy(darkColor).lerp(baseFog, k);
+      }
+    },
+  };
 }

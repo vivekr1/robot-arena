@@ -18,6 +18,7 @@ import { Player, MoveKeys } from './game/player';
 import { Weapon } from './game/weapon';
 import { WaveManager } from './game/waves';
 import { AudioManager } from './game/audio';
+import { BlackoutController } from './game/blackout';
 
 import { GameHud, GameScreenMode, HudSnapshot } from './ui/hud';
 
@@ -27,13 +28,14 @@ const gameRoot = document.getElementById('game-root')!;
 gameRoot.appendChild(renderer.domElement);
 
 const collidables: THREE.Object3D[] = [];
-buildEnvironment(scene, renderer, collidables);
+const envLighting = buildEnvironment(scene, renderer, collidables);
 vfxPool.addToScene(scene);
 
 const player = new Player();
 const viewmodel = new WeaponViewmodel(camera, scene);
 const enemyView = new EnemyViewManager(scene);
 const audio = new AudioManager();
+const blackout = new BlackoutController();
 
 let mode: GameScreenMode = 'title';
 let pointerWasLocked = false;
@@ -195,6 +197,9 @@ function restartGame(): void {
   vfxPool.clearAll();
   enemyView.clear();
   waves.reset(player.position);
+  blackout.reset();
+  envLighting.setLightLevel(1);
+  enemyView.setAmbientLightLevel(1);
   audio.resetMusic();
   trauma = 0;
   syncCameraToPlayer(player);
@@ -314,6 +319,9 @@ startLoop((delta) => {
   if (playing) {
     weapon.update(delta);
     waves.update(delta, player);
+    const lightLevel = blackout.update(delta, true);
+    envLighting.setLightLevel(lightLevel);
+    enemyView.setAmbientLightLevel(lightLevel);
     viewmodel.update(delta, player.isMoving, player.isSprinting);
     vfxPool.update(delta, camera);
   } else {
@@ -355,6 +363,7 @@ declare global {
         fireShot: () => boolean;
         reload: () => boolean;
         setWeaponTier: (tierIndex: number) => void;
+        triggerBlackout: () => void;
         damagePlayer: (amount: number) => void;
         restart: () => void;
       };
@@ -411,6 +420,11 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
       vfx: {
         activeDecals: vfxPool.activeDecalCount,
       },
+      blackout: {
+        phase: blackout.phase,
+        lightLevel: Number(blackout.lightLevel.toFixed(3)),
+        nextInSeconds: Number(blackout.nextInSeconds.toFixed(2)),
+      },
       assets: {
         pistolLoaded: viewmodel.isLoaded,
         pistolError: viewmodel.loadErrorMessage,
@@ -437,6 +451,7 @@ window.__THREE_GAME_DIAGNOSTICS__ = {
           fireShot: () => weapon.fire(),
           reload: () => weapon.reload(),
           setWeaponTier: (tierIndex: number) => applyWeaponTier(tierIndex),
+          triggerBlackout: () => blackout.triggerNow(),
           damagePlayer: (amount: number) => player.takeDamage(amount),
           restart: () => restartGame(),
         },

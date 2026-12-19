@@ -81,6 +81,13 @@ export const CONFIG = {
     maxPixelRatio: 2,
     maxDelta: 0.05,
   },
+  blackout: {
+    minInterval: 30,
+    maxInterval: 60,
+    fadeOutDuration: 3.5,
+    holdDuration: 4.0,
+    fadeInDuration: 2.0,
+  },
   vfx: {
     muzzleFlashPoolSize: 32,
     muzzleFlashDuration: 0.12,
